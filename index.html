@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>코드 흐름 읽기 전략</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 연구 근거를 정리한 기술 해설 문서, 차분하고 촘촘하게
+   IDEA 커널 개발자가 화이트보드에 그리는 swimlane 호출 경로도, 실제로 추적할 수 있는 지도
+   PICTURE 4개 주제(Binder, 드라이버 등록, 해제, virtio-msg)의 레인별 호출 경로, 단계 재생
+   COLOUR 흰 바탕, 잉크 #0b0b10, 시그널 그린 #00a862 밴드, 민트 #eafaf2 레인; 밤 #07130d
+   TYPE Space Grotesk + Noto Sans KR, 코드는 JetBrains Mono
+   LAYOUT 그린 밴드에 결론과 핵심 수치, 바로 아래 경로도(좌) + 질문·명령(우); 폰에서는 한 열 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2ea);--mute:light-dark(#4a5550,#9fb4a8);--g:#00a862;--gd:light-dark(#007a47,#3fd08f);--mist:light-dark(#eafaf2,#0d2218);--line:light-dark(#d5e6dc,#1f3a2c);--card:light-dark(#ffffff,#0b1c14);--code:light-dark(#f3f7f5,#0a1a12)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.02em;line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.08}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:var(--gd)}
+code,pre,.fn{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
+code{font-size:.9em;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.hero{background:var(--g);color:#0b0b10}
+.hero a{color:#0b0b10}
+.hero p.lead{font-size:clamp(17px,1.8vw,20px);max-width:62ch;margin-top:16px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:0;margin-top:28px;border-top:2px solid #0b0b10}
+.figs div{padding:14px 18px 4px 0}
+.figs b{display:block;font:700 clamp(34px,4.4vw,48px)/1 "Space Grotesk",sans-serif;letter-spacing:-.03em;white-space:nowrap}
+.figs span{font-size:14px;display:block;margin-top:6px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;padding:8px 12px;border-radius:999px;text-decoration:none;color:var(--ink);font-size:14px}
+nav.scroll a:hover{background:var(--mist)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.tabs button,.btn{font:500 15px "Noto Sans KR",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible,.btn:focus-visible,.step:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+.btn.play{background:var(--g);color:#0b0b10;border-color:var(--g);font-weight:700}
+.mapgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:1000px){.mapgrid{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr)}}
+.route{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.lanes{position:absolute;inset:0;display:grid;padding:0 10px}
+.lanes div:nth-child(odd){background:var(--mist)}
+.rgrid{position:relative;display:grid;row-gap:22px;padding:0 10px 18px}
+.lh{font:600 13px "Noto Sans KR",sans-serif;color:var(--mute);padding:12px 6px 4px;text-align:center;border-bottom:1px solid var(--line)}
+.route svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.step{position:relative;z-index:1;margin:0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;text-align:left;color:var(--ink);font:inherit;transition:background .2s,border-color .2s}
+.step .n{font:700 12px "Space Grotesk",sans-serif;color:var(--mute)}
+.step .fn{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere;line-height:1.35}
+.step .d{display:block;font-size:13px;color:var(--mute);line-height:1.45;margin-top:3px}
+.step .ln{display:none;font-size:12px;color:var(--gd)}
+.step.on{border-color:var(--g);background:color-mix(in srgb,var(--g) 14%,var(--card));box-shadow:0 0 0 2px var(--g)}
+.step.rfc::after{content:"RFC";position:absolute;top:8px;right:8px;font:700 11px "Space Grotesk",sans-serif;color:var(--gd)}
+.aside{display:flex;flex-direction:column;gap:16px}
+.panel{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:var(--card)}
+.panel h3{font-size:17px}
+.now{background:var(--mist)}
+.now .fn{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.qlist{margin:0;padding-left:20px}
+.qlist li{margin-bottom:6px;font-size:15px}
+.cbox{position:relative}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px;margin:8px 0 0;font-size:13px;line-height:1.55;overflow-x:auto}
+.copy{position:absolute;top:8px;right:8px;min-height:32px;font-size:13px;padding:0 10px}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:10px 10px;text-align:left;vertical-align:top}
+th{font-weight:700;font-size:14px;color:var(--mute)}
+.scroll{overflow-x:auto}
+.cols2{display:grid;grid-template-columns:minmax(0,1fr);gap:20px 40px}
+@media(min-width:760px){.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cols4{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px}
+.model{border-top:3px solid var(--ink);padding-top:12px}
+.model .who{font-size:13px;color:var(--mute)}
+.strat{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;padding:16px 0;border-top:1px solid var(--line)}
+.strat .k{font:700 30px/1 "Space Grotesk",sans-serif;color:var(--g);min-width:1.3em}
+.strat p{margin:0 0 6px}
+.src{font-size:13px;color:var(--mute)}
+.alt{background:var(--mist)}
+.ck{list-style:none;padding:0;margin:0;counter-reset:c}
+.ck li{counter-increment:c;display:grid;grid-template-columns:2.2em minmax(0,1fr);padding:8px 0;border-bottom:1px solid var(--line)}
+.ck li::before{content:counter(c);font:700 18px "Space Grotesk",sans-serif;color:var(--gd)}
+ol.refs{padding-left:22px;font-size:15px}
+ol.refs li{margin-bottom:8px}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:600px){
+ table{font-size:13px}th,td{padding:6px 4px}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+ .stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}
+ .stack td::before{content:attr(data-l);font-weight:700;color:var(--mute);flex:none;max-width:40%}
+ .lanes,.lh{display:none}
+ .rgrid{grid-template-columns:minmax(0,1fr)!important;padding-top:14px}
+ .step{grid-column:1!important}
+ .step .ln{display:block}
+}
+@media(prefers-reduced-motion:reduce){.step{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+ <div class="wrap">
+  <h1>코드 흐름이 안 보이는 건 읽기 속도가 아니라 읽는 순서의 문제다</h1>
+  <p class="lead">프로그램 이해 연구와 현업 교육 자료를 모으면 해법은 하나로 모인다. 질문을 먼저 정하고, 실행해서 실제 경로를 본 뒤, 그 경로 위의 코드만 읽고, 머릿속 대신 종이에 그린다. 아래 경로도로 Binder, 드라이버 등록/해제, virtio-msg에 바로 적용해 볼 수 있다.</p>
+  <div class="figs">
+   <div><b>58%</b><span>개발자가 코드 이해에 쓰는 근무 시간 비율 (Xia et al. 2018, 78명·3,148시간)</span></div>
+   <div><b>44가지</b><span>변경 작업 중 개발자가 묻는 질문 유형 (Sillito et al. 2006)</span></div>
+   <div><b>10개 중 9개</b><span>가장 오래 걸린 활동이 "어떻게 여기 도달하나" 질문과 관련 (LaToza &amp; Myers 2010)</span></div>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="섹션">
+ <a href="#map">호출 경로도</a><a href="#why">왜 어려운가</a><a href="#models">인지 모델</a><a href="#strategies">7가지 전략</a><a href="#virtio">virtio 대조표</a><a href="#llm">LLM 활용</a><a href="#routine">체크리스트</a><a href="#refs">참고문헌</a>
+</nav>
+
+<section class="band" id="map">
+ <div class="wrap">
+  <h2>레인을 먼저 그리고, 실제 경로를 그 위에 올린다</h2>
+  <p>주제를 고르고 단계를 누르거나 재생해 보자. 각 단계에는 그 지점에서 던질 질문이 붙어 있고, 오른쪽 명령으로 <b>내 커널에서</b> 같은 경로를 직접 뽑아 볼 수 있다. 함수 이름은 커널 버전마다 조금씩 다르니 골격으로만 쓰고 trace로 확인한다.</p>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="mapgrid">
+   <div>
+    <div class="route" id="route"><div class="lanes" id="lanes"></div><svg id="wires" aria-hidden="true"></svg><div class="rgrid" id="rgrid"></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+     <button class="btn play" id="play" type="button">흐름 재생</button>
+     <button class="btn" id="prev" type="button">이전 단계</button>
+     <button class="btn" id="next" type="button">다음 단계</button>
+    </div>
+    <p class="note" id="tabnote"></p>
+   </div>
+   <div class="aside">
+    <div class="panel now" aria-live="polite"><h3>지금 이 단계에서 물을 것</h3><div class="fn" id="nowfn"></div><p id="nowq" style="margin:6px 0 0"></p></div>
+    <div class="panel"><h3>질문 템플릿</h3><ol class="qlist" id="qs"></ol></div>
+    <div class="panel"><h3>내 환경에서 경로 확인</h3><div class="cbox"><button class="btn copy" type="button" data-copy="cmd">복사</button><pre id="cmd"></pre></div></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="why">
+ <div class="wrap">
+  <h2>막히는 증상마다 연구가 짚은 원인이 있다</h2>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>막히는 증상</th><th>원인</th><th>처방</th></tr></thead>
+   <tbody>
+    <tr><td data-l="증상">파일을 열 때마다 길을 잃는다</td><td data-l="원인">질문 없이 읽으면 따라갈 정보 냄새(scent)가 없다 (Lawrance et al. 2013)</td><td data-l="처방">식별자가 들어간 구체적 질문 하나를 먼저 적는다</td></tr>
+    <tr><td data-l="증상">함수 포인터·콜백에서 흐름이 끊긴다</td><td data-l="원인">도달성 질문은 정적 읽기로 답하기 가장 어렵다 (LaToza &amp; Myers 2010)</td><td data-l="처방">ftrace·Perfetto로 실제 호출 트리를 먼저 뽑는다</td></tr>
+    <tr><td data-l="증상">세부를 읽다 보면 앞 내용을 잊는다</td><td data-l="원인">작업기억 과부하, 익숙한 패턴을 덩어리로 묶지 못함 (Hermans 2021)</td><td data-l="처방">경로를 그림으로 꺼내 두고, 관용구에 이름을 붙인다</td></tr>
+    <tr><td data-l="증상">전체 그림이 끝내 안 잡힌다</td><td data-l="원인">하향식 가설 없이 상향식으로만 읽음 (Brooks 1983)</td><td data-l="처방">계층(레인)을 먼저 그리고 함수를 그 위에 놓는다</td></tr>
+   </tbody>
+  </table></div>
+  <p class="note">전문 개발자 28명 관찰 연구(Roehm et al. 2012)에서도 개발자는 문서보다 실행 결과와 동료에 의존했고, 필요한 만큼만 이해하고 멈추는 전략을 썼다. 흐름이 안 보이는 것은 개인 능력 문제가 아니라 대부분이 시간을 가장 많이 쓰는 지점이다.</p>
+ </div>
+</section>
+
+<section class="band" id="models">
+ <div class="wrap">
+  <h2>머리는 가설과 덩어리로 코드를 이해한다</h2>
+  <div class="cols4">
+   <div class="model"><h3>하향식 가설</h3><div class="who">Brooks, 1983</div><p>도메인 지식에서 "이렇게 동작할 것"이라는 가설을 세우고, 코드의 <b>비콘</b>으로 확인하거나 버린다. 커널에선 <code>probe</code>, <code>_register</code>, <code>kref_put</code>, <code>todo</code> 같은 이름이 비콘이다.</p></div>
+   <div class="model"><h3>상향식 청킹</h3><div class="who">Pennington, 1987</div><p>낯선 도메인에서는 문장 단위로 읽어 덩어리로 묶는다. 제어 흐름을 먼저 잡고, 데이터 흐름과 목적은 그다음이다.</p></div>
+   <div class="model"><h3>통합 메타모델</h3><div class="who">von Mayrhauser &amp; Vans, 1995</div><p>숙련자는 도메인 모델, 프로그램 모델, 상황 모델 사이를 수시로 오간다. 초심자는 한 모드에 갇힌다.</p></div>
+   <div class="model"><h3>세 가지 혼란</h3><div class="who">Hermans, 2021</div><p>지식 부족(<code>container_of</code>를 모름), 정보 부족(<code>drv-&gt;probe</code>가 뭔지 모름), 처리 능력 부족(6단계 체인 암기). 커널이 어려운 이유는 대부분 뒤의 두 가지다.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="strategies">
+ <div class="wrap">
+  <h2>연구와 현장에서 검증된 7가지 전략</h2>
+  <div class="cols2" id="strats"></div>
+ </div>
+</section>
+
+<section class="band" id="virtio">
+ <div class="wrap">
+  <div class="cols2">
+   <div>
+    <h2>virtio-msg는 아는 transport 옆에 놓고 읽는다</h2>
+    <p>virtio-msg는 Linaro 주도로 표준화 중인 메시지 기반 virtio transport다. virtio-mmio·pci가 레지스터 읽기/쓰기로 하던 일을 <b>메시지 송수신</b>으로 바꾸고 virtqueue는 그대로 쓴다. 공통 계층과 메시지를 나르는 버스 계층(예: Arm FF-A 바인딩)이 분리돼 있다.</p>
+    <p>둘 다 <code>struct virtio_config_ops</code>를 채우므로, <code>drivers/virtio/virtio_mmio.c</code>와 나란히 두고 같은 연산이 어떤 메시지로 바뀌는지 오른쪽 표의 빈칸을 직접 채워 가며 읽는다. 빈칸을 채우는 행위가 곧 질문 목록이다.</p>
+    <p class="note">Linux 쪽은 2025년 7월 RFC 패치가 게시된 단계라 이름과 구조가 바뀔 수 있다.</p>
+   </div>
+   <div class="scroll"><table>
+    <thead><tr><th>config_ops 연산</th><th>virtio-mmio</th><th>virtio-msg</th></tr></thead>
+    <tbody>
+     <tr><td><code>get_status</code> / <code>set_status</code></td><td>상태 레지스터</td><td>직접 채우기</td></tr>
+     <tr><td><code>get_features</code> / <code>finalize_features</code></td><td>기능 선택·기능 레지스터</td><td>직접 채우기</td></tr>
+     <tr><td><code>get</code> / <code>set</code></td><td>config 영역 MMIO</td><td>직접 채우기</td></tr>
+     <tr><td><code>find_vqs</code> / <code>del_vqs</code></td><td>큐 레지스터 설정</td><td>직접 채우기</td></tr>
+     <tr><td><code>reset</code></td><td>상태에 0 쓰기</td><td>직접 채우기</td></tr>
+     <tr><td>알림 (notify)</td><td>QueueNotify 레지스터</td><td>직접 채우기</td></tr>
+    </tbody>
+   </table></div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="llm">
+ <div class="wrap cols2">
+  <div>
+   <h2>LLM은 가설을 내고, 검증은 trace가 한다</h2>
+   <p>IDE 안의 LLM 도우미 GILT를 32명에게 써 보게 한 연구(Nam et al., ICSE 2024)에서 <b>과제 완료율은 유의하게 올랐지만 소요 시간과 이해도 향상은 뚜렷하지 않았다.</b> 학생과 현업 개발자가 얻는 이득도 달랐다.</p>
+  </div>
+  <div>
+   <h3>그래서 이렇게 쓴다</h3>
+   <ol class="qlist">
+    <li>"이 함수가 호출되는 경로 후보를 말해 줘"처럼 <b>가설</b>을 받는다.</li>
+    <li>가설 속 함수 이름을 <code>set_graph_function</code>이나 Perfetto 쿼리에 넣어 실제로 확인한다.</li>
+    <li>확인된 것만 노트에 근거(파일:라인, trace 줄)와 함께 남긴다.</li>
+   </ol>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="routine">
+ <div class="wrap cols2">
+  <div>
+   <h2>매일 쓰는 8단계</h2>
+   <ol class="ck">
+    <li>식별자를 넣은 구체적 질문 하나를 적는다.</li>
+    <li>레인(누가 누구와 말하는가)을 먼저 그린다.</li>
+    <li>실행해서 호출 트리를 뽑는다.</li>
+    <li>트리 노드 중 질문에 답하는 것만 소스를 연다.</li>
+    <li>함수 포인터를 만나면 등록 지점(<code>.probe =</code>, <code>ops = &amp;</code>)을 검색한다.</li>
+    <li>답과 근거를 노트에 적는다.</li>
+    <li>새 관용구는 덩어리 사전·플래시카드에 넣는다.</li>
+    <li>주 1회 동료와 Code Reading Club 형식으로 읽는다.</li>
+   </ol>
+  </div>
+  <div>
+   <h3>질문 노트 템플릿</h3>
+   <div class="cbox"><button class="btn copy" type="button" data-copy="tpl">복사</button><pre id="tpl">## Q: (식별자를 포함한 구체적 질문)
+- 단계: ①출발점 / ②주변 / ③관계 / ④전체
+- 가설:
+- 확인 방법: (trace 명령 / 검색어)
+- 답:
+- 근거: path/to/file.c:123, trace 출력 n줄
+- 새로 생긴 질문:</pre></div>
+   <h3 style="margin-top:22px">커널 덩어리 사전 예</h3>
+   <div class="scroll"><table>
+    <tbody>
+     <tr><td><code>container_of()</code></td><td>내부 멤버에서 바깥 구조체 찾기</td></tr>
+     <tr><td><code>ops-&gt;fn()</code></td><td>다형성 디스패치, 구현은 등록 시점에 결정</td></tr>
+     <tr><td><code>kref_put(.., release)</code></td><td>마지막 참조에서 해제</td></tr>
+     <tr><td><code>devm_*</code></td><td>디바이스 해제 시 자동 정리</td></tr>
+     <tr><td><code>-EPROBE_DEFER</code></td><td>의존성 미준비, 나중에 다시 probe</td></tr>
+     <tr><td><code>wait_event_*</code> / <code>wake_up_*</code></td><td>생산자-소비자 동기화</td></tr>
+    </tbody>
+   </table></div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="refs">
+ <div class="wrap">
+  <h2>참고문헌</h2>
+  <div class="cols2">
+   <div><h3>논문</h3><ol class="refs" id="r1"></ol></div>
+   <div><h3>책·교육 자료·1차 자료</h3><ol class="refs" id="r2" start="12"></ol></div>
+  </div>
+  <footer><p>함께 제공되는 README.md에 같은 내용과 명령 전체가 정리돼 있다. 작성 2026-12-07.</p></footer>
+ </div>
+</section>
+
+<script>
+{
+const T={
+binder:{name:"Binder 트랜잭션",lanes:["클라이언트 프로세스","binder 드라이버 (커널)","서버 프로세스"],
+ note:"C 구현 drivers/android/binder.c 기준. 최신 커널에는 Rust Binder 구현도 있으니 분석 대상 커널에서 무엇이 빌드되는지 먼저 확인한다.",
+ steps:[
+ [0,"IPCThreadState::transact()","BC_TRANSACTION과 Parcel을 쓰기 버퍼에 담는다","BpBinder 호출이 어떤 명령 코드로 바뀌나?"],
+ [0,"talkWithDriver()","ioctl(BINDER_WRITE_READ)로 커널 진입","쓰기 버퍼와 읽기 버퍼는 한 번의 ioctl에 어떻게 실리나?"],
+ [1,"binder_ioctl_write_read()","쓰기 처리 후 읽기 처리로 이어진다","write와 read 중 무엇이 먼저 처리되나?"],
+ [1,"binder_thread_write() → binder_transaction()","대상 결정, 버퍼 할당·복사, 대상 todo에 enqueue 후 깨우기","핸들에서 대상 프로세스·스레드는 어떻게 정해지나?"],
+ [1,"binder_thread_read()","서버 스레드가 깨어나 BR_TRANSACTION을 받는다","서버의 어느 스레드가 이 일을 가져가나?"],
+ [2,"IPCThreadState::executeCommand()","BBinder::transact() → onTransact()로 서비스 메서드 실행","code 값은 어디서 메서드로 매핑되나?"],
+ [2,"sendReply()","BC_REPLY로 응답을 보낸다","응답은 어떤 트랜잭션 스택으로 원래 호출자를 찾나?"],
+ [1,"binder_transaction(reply)","클라이언트 스레드의 todo에 응답 enqueue","reply일 때 대상 결정 분기는 어디인가?"],
+ [0,"waitForResponse()","BR_REPLY 수신, 결과 Parcel 반환","버퍼는 언제 BC_FREE_BUFFER로 반납되나?"]],
+ qs:["클라이언트의 transact()는 어떤 ioctl로 커널에 들어가나?","커널은 대상 프로세스·스레드를 어떻게 정하고 일을 어디에 넣나?","서버 스레드는 어디서 깨어나 어떤 BR_ 명령을 받나?","BC_REPLY는 어떻게 원래 클라이언트 스레드로 돌아오나?","버퍼는 어디서 할당되고 언제 해제되나?"],
+ cmd:`# 커널 tracepoint (디버그 빌드)
+cd /sys/kernel/tracing
+echo 1 > events/binder/binder_transaction/enable
+echo 1 > events/binder/binder_transaction_received/enable
+cat trace_pipe
+
+# Perfetto (일반 기기)
+adb shell perfetto -o /data/misc/perfetto-traces/trace.perfetto-trace \\
+  -t 10s sched binder_driver am wm
+# ui.perfetto.dev에서 열고 binder 슬라이스의 reply 연결을 따라간다
+# SQL: binder_transaction 테이블에서 dur와 server_dur 비교`},
+reg:{name:"드라이버 등록",lanes:["내 모듈","드라이버 코어","platform 버스","내 드라이버"],
+ note:"디바이스가 나중에 추가되면 device_add() → bus_probe_device() → __device_attach() 경로로 들어와 really_probe()에서 합류한다.",
+ steps:[
+ [0,"module_init(foo_init)","모듈 진입 지점","부팅 중 initcall 순서에서 언제 실행되나?"],
+ [2,"platform_driver_register()","매크로 → __platform_driver_register(), bus를 platform으로 지정","struct platform_driver는 struct device_driver를 어떻게 감싸나?"],
+ [1,"driver_register() → bus_add_driver()","버스의 드라이버 목록에 추가, sysfs 생성","drivers_autoprobe가 꺼져 있으면 어떻게 되나?"],
+ [1,"driver_attach() → __driver_attach()","bus_for_each_dev()로 버스의 디바이스를 순회","이미 드라이버가 붙은 디바이스는 어떻게 건너뛰나?"],
+ [2,"platform_match()","of_match_table, acpi, id_table, name 순으로 매칭","내 디바이스는 어느 매칭 규칙으로 걸리나?"],
+ [1,"really_probe() → call_driver_probe()","probe 호출, -EPROBE_DEFER 처리","probe가 실패하면 무엇이 되돌려지나?"],
+ [2,"platform_probe()","클럭·전원 도메인 준비 후 드라이버 probe 호출","bus->probe와 drv->probe 중 무엇이 불리나?"],
+ [3,"foo_probe()","자원 획득, devm_* 등록, 디바이스 초기화","실패 시 devm 자원은 누가 정리하나?"]],
+ qs:["module_init 이후 probe까지의 경로는?","매칭은 어디서, 어떤 규칙 순서로 일어나나?","드라이버가 먼저일 때와 디바이스가 먼저일 때 경로 차이는?","-EPROBE_DEFER를 반환하면 무슨 일이 일어나나?"],
+ cmd:`cd /sys/kernel/tracing
+echo 0 > tracing_on
+echo function_graph > current_tracer
+echo really_probe > set_graph_function
+echo 1 > tracing_on
+modprobe foo        # 또는 sysfs bind로 재현
+cat trace
+
+# trace-cmd 한 줄
+trace-cmd record -p function_graph -g really_probe -- modprobe foo
+trace-cmd report | less
+
+# 부팅 initcall 순서: 커널 커맨드라인에 initcall_debug
+# 지연된 probe: cat /sys/kernel/debug/devices_deferred`},
+unreg:{name:"드라이버 해제",lanes:["내 모듈","드라이버 코어","platform 버스","내 드라이버"],
+ note:"devm_* 자원은 remove() 이후 devres_release_all()에서 등록 역순으로 해제된다. 해제 순서 버그를 볼 때 이 지점을 먼저 확인한다.",
+ steps:[
+ [0,"module_exit(foo_exit)","모듈 퇴장 지점","참조 중인 사용자가 있으면 언로드가 막히나?"],
+ [2,"platform_driver_unregister()","driver_unregister() 호출","등록의 역순이 정확히 지켜지나?"],
+ [1,"driver_unregister() → bus_remove_driver()","sysfs 제거, 버스 목록에서 삭제","언제 디바이스와의 연결을 끊나?"],
+ [1,"driver_detach()","붙어 있는 디바이스를 하나씩 해제","여러 디바이스가 있으면 어떤 순서로 도나?"],
+ [1,"__device_release_driver()","device_remove() 호출 준비","runtime PM은 여기서 어떻게 처리되나?"],
+ [2,"platform_remove()","bus->remove, 드라이버 remove 호출","전원 도메인 detach는 언제인가?"],
+ [3,"foo_remove()","하드웨어 정지, 수동 할당 자원 정리","devm으로 이미 정리될 것을 중복 해제하지 않나?"],
+ [1,"devres_release_all()","devm_* 자원을 등록 역순으로 해제","IRQ가 아직 살아 있는 동안 메모리가 먼저 풀리지 않나?"]],
+ qs:["unbind와 rmmod 경로는 어디서 갈라지고 어디서 합류하나?","remove()와 devm 자원 해제 순서는?","해제 중 들어오는 IRQ나 work는 누가 막나?"],
+ cmd:`cd /sys/kernel/tracing
+echo 0 > tracing_on
+echo function_graph > current_tracer
+echo __device_release_driver > set_graph_function
+echo 1 > tracing_on
+
+# sysfs로 해제/재결합을 반복 재현
+echo <dev-name> > /sys/bus/platform/drivers/<drv>/unbind
+echo <dev-name> > /sys/bus/platform/drivers/<drv>/bind
+cat trace`},
+virtio:{name:"virtio-msg",lanes:["virtio 드라이버","virtio core","virtio-msg transport","버스 · 디바이스"],
+ note:"RFC 표시는 virtio-msg 고유 단계로, 2025년 RFC 기준이라 함수·메시지 이름이 바뀔 수 있다. 나머지 virtio core 단계는 transport와 무관하게 같다.",
+ steps:[
+ [3,"버스가 디바이스 발견","버스 구현(예: FF-A)이 디바이스 번호를 알린다","디바이스 목록은 어떤 메시지로 얻나?",1],
+ [2,"transport probe","디바이스마다 virtio_device를 만들고 config_ops 연결","어떤 config_ops 구조체를 채우나?",1],
+ [1,"register_virtio_device()","ACKNOWLEDGE 설정 후 device_add","여기까지는 virtio-mmio와 무엇이 같나?"],
+ [1,"virtio_dev_probe()","DRIVER 설정, config->get_features() 호출","get_features는 동기 요청·응답인가?"],
+ [2,"요청 메시지 송신","레지스터 읽기 대신 메시지를 보내고 응답을 기다린다","타임아웃과 오류는 어떻게 처리하나?",1],
+ [3,"디바이스 응답","기능 비트 등 결과를 담은 응답 메시지","응답은 어느 콜백으로 transport에 돌아오나?",1],
+ [1,"finalize_features() → FEATURES_OK","협상 결과 확정 후 상태 확인","디바이스가 FEATURES_OK를 거부하면?"],
+ [0,"drv->probe() (예: virtnet_probe)","find_vqs()로 virtqueue 요청","큐 주소 설정은 어떤 메시지가 되나?"],
+ [1,"virtio_device_ready()","DRIVER_OK 설정, 동작 시작","이 시점 이전 알림은 어떻게 막나?"],
+ [3,"디바이스 → 드라이버 알림","인터럽트 대신 메시지로 사용 완료를 알린다","어떤 경로로 vring_interrupt()에 도달하나?",1]],
+ qs:["버스는 디바이스를 어떻게 발견하고 register_virtio_device()를 부르나?","초기화 순서(ACKNOWLEDGE → DRIVER → 기능 협상 → FEATURES_OK → 큐 설정 → DRIVER_OK)의 각 단계는 어떤 메시지가 되나?","요청의 응답은 동기 대기인가, 비동기 콜백인가?","디바이스 쪽 알림은 어떤 경로로 vring_interrupt()에 도달하나?"],
+ cmd:`cd /sys/kernel/tracing
+echo 0 > tracing_on
+echo function_graph > current_tracer
+echo virtio_dev_probe > set_graph_function
+echo 1 > tracing_on
+# virtio-msg 디바이스가 올라오도록 재현 (모듈 로드 또는 bind)
+cat trace
+
+# 비교용: 같은 디바이스를 virtio-mmio로 띄운 trace와 diff
+diff -u trace-mmio.txt trace-msg.txt | less`}};
+
+const S=[
+["질문을 먼저 적는다","Sillito의 질문은 출발점 찾기 → 주변 확장 → 지점 사이의 관계 → 전체 그림으로 진화한다. 질문 하나당 노트 한 칸, 답과 무관한 코드는 읽지 않는다.","Sillito, Murphy, De Volder, FSE 2006"],
+["정적 분석 전에 동적 분석","176편을 조사한 체계적 문헌 연구가 실행 추적이 기능 위치 찾기와 상호작용 이해에 효과적임을 정리했다. 함수 포인터가 많은 커널에선 trace가 곧 지도다.","Cornelissen et al., IEEE TSE 2009"],
+["레인부터 그린다","함수 이름보다 누가 누구에게 말하는지를 먼저 그린다. 하향식 가설이 있어야 비콘을 알아본다.","Brooks 1983 · von Mayrhauser & Vans 1995"],
+["머릿속 대신 종이에","효과 스케치로 변경의 영향을 화살표로 그리고, 스크래치 리팩터링으로 이름을 마음대로 바꿔 본 뒤 전부 버린다. 출력한 코드에 변수별로 색을 칠하는 것도 같은 효과.","Feathers 2004 · Hermans 2021"],
+["덩어리 사전을 만든다","container_of, kref, devm, EPROBE_DEFER처럼 반복되는 관용구에 이름을 붙여 장기기억에 넣으면 작업기억을 흐름 추적에 쓸 수 있다. 플래시카드로 반복한다.","Hermans, The Programmer's Brain"],
+["정보 냄새를 강하게","개발자의 탐색은 가설보다 냄새 따라가기로 더 잘 예측된다. 질문을 식별자로 쓰고, Elixir·clangd 호출 계층·git log -S·커밋 메시지로 냄새를 따라간다.","Lawrance et al., IEEE TSE 2013"],
+["함께 읽는다","Code Reading Club은 1분간 혼자 첫인상을 적고 왜 눈에 띄었는지 그룹으로 비교한 뒤, 구조 표시와 요약으로 이어간다. 팀이 주 1회 Binder나 virtio를 읽는 데 그대로 쓸 수 있다.","Hermans 외 Code Reading Club"]];
+
+const R1=[
+["Xia et al. (2018) Measuring Program Comprehension: A Large-Scale Field Study with Professionals. IEEE TSE.","https://xin-xia.github.io/publication/TSE17.pdf"],
+["Sillito, Murphy, De Volder (2006) Questions Programmers Ask During Software Evolution Tasks. FSE.","https://dblp.org/rec/conf/sigsoft/SillitoMV06"],
+["LaToza, Myers (2010) Developers Ask Reachability Questions. ICSE.","https://memphis-cs.github.io/comp-7085-8085-2012-fall/papers/LaToza2010ICSE.pdf"],
+["Roehm, Tiarks, Koschke, Maalej (2012) How Do Professional Developers Comprehend Software? ICSE.","https://memphis-cs.github.io/comp-7085-8085-2012-fall/papers/Roehm2012ICSE.pdf"],
+["Cornelissen et al. (2009) A Systematic Survey of Program Comprehension through Dynamic Analysis. IEEE TSE.","https://repository.tudelft.nl/record/uuid:2ed676bb-99b5-4ce4-afea-c9ed977e89d6"],
+["Lawrance et al. (2013) How Programmers Debug, Revisited: An Information Foraging Theory Perspective. IEEE TSE.","https://web.engr.oregonstate.edu/~burnett/Reprints/TSE-IFT-2013-asprinted.pdf"],
+["von Mayrhauser, Vans (1995) Program Comprehension During Software Maintenance and Evolution. IEEE Computer.","https://www.cs.kent.edu/~jmaletic/cs69995-PC/papers/von_mayrhauser-1995.pdf"],
+["Storey (2006) Theories, Methods and Tools in Program Comprehension: Past, Present and Future. Software Quality Journal.","https://doi.org/10.1007/s11219-006-9216-4"],
+["Brooks (1983) Towards a Theory of the Comprehension of Computer Programs. IJMMS 18(6).",""],
+["Pennington (1987) Stimulus Structures and Mental Representations in Expert Comprehension of Computer Programs. Cognitive Psychology 19(3).",""],
+["Nam et al. (2024) Using an LLM to Help With Code Understanding. ICSE.","https://arxiv.org/abs/2307.08177"]];
+const R2=[
+["Hermans (2021) The Programmer's Brain. Manning.","https://www.manning.com/books/the-programmers-brain"],
+["Hermans, Reading Code (InfoQ 강연)","https://www.infoq.com/presentations/reading-code"],
+["Code Reading Club 워크숍 자료 (Marit van Dijk 발표)","https://speakerdeck.com/mlvandijk/code-reading-workshop"],
+["Feathers (2004) Working Effectively with Legacy Code.","https://www.oreilly.com/library/view/working-effectively-with/0131177052/"],
+["Spinellis (2003) Code Reading: The Open Source Perspective. Addison-Wesley.",""],
+["Seibel (2014) Code is not literature.","https://gigamonkeys.com/code-reading/"],
+["Linux kernel ftrace 문서","https://docs.kernel.org/trace/ftrace.html"],
+["Linux driver model 문서","https://docs.kernel.org/driver-api/driver-model/"],
+["Bootlin Elixir Cross Referencer","https://elixir.bootlin.com/"],
+["AOSP Binder overview","https://source.android.com/docs/core/architecture/ipc/binder-overview"],
+["Gargenta (2013) Deep Dive into Android IPC/Binder Framework.","https://events.static.linuxfound.org/images/stories/slides/abs2013_gargentas.pdf"],
+["Perfetto Android 트레이싱 퀵스타트","https://perfetto.dev/docs/quickstart/android-tracing"],
+["Perfetto IPC & Binder 분석 힌트","https://developer.android.com/agents/skills/profilers/perfetto-trace-analysis/references/hints_ipc"],
+["Linaro: What is virtio-msg?","https://www.linaro.org/blog/what-is-virtio-msg-a-message-based-virtio-transport-for-heterogeneous-systems"],
+["Linaro: How virtio-msg works, a technical deep dive","https://www.linaro.org/blog/how-virtio-msg-works-a-technical-deep-dive-into-message-based-virtio-1/"],
+["Linux virtio-msg transport RFC (2025-07)","https://lkml.indiana.edu/hypermail/linux/kernel/2507.3/06966.html"]];
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+let cur="binder",idx=0,timer=null;
+
+const refs=(el,a)=>{el.innerHTML=a.map(([t,u])=>`<li>${esc(t)}${u?` <a href="${esc(u)}">${esc(u.replace(/^https?:\/\//,"").slice(0,48))}${u.replace(/^https?:\/\//,"").length>48?"…":""}</a>`:""}</li>`).join("")};
+refs($("r1"),R1);refs($("r2"),R2);
+$("strats").innerHTML=S.map(([h,p,s],i)=>`<div class="strat"><div class="k">${i+1}</div><div><h3>${esc(h)}</h3><p>${esc(p)}</p><div class="src">${esc(s)}</div></div></div>`).join("");
+
+$("tabs").innerHTML=Object.entries(T).map(([k,v])=>`<button type="button" role="tab" id="tab-${k}" data-k="${k}">${esc(v.name)}</button>`).join("");
+
+const wires=$("wires"),route=$("route");
+const draw=()=>{
+ const steps=[...document.querySelectorAll("#rgrid .step")];
+ const rb=route.getBoundingClientRect();
+ let d="";
+ for(let i=1;i<steps.length;i++){
+  const a=steps[i-1].getBoundingClientRect(),b=steps[i].getBoundingClientRect();
+  const x1=a.left+a.width/2-rb.left,y1=a.bottom-rb.top,x2=b.left+b.width/2-rb.left,y2=b.top-rb.top,m=(y1+y2)/2;
+  const on=i<=idx;
+  d+=`<path d="M${x1} ${y1} V${m} H${x2} V${y2-2}" fill="none" stroke="${on?"var(--g)":"var(--line)"}" stroke-width="${on?3:2}" marker-end="url(#ah${on?1:0})"/>`;
+ }
+ wires.innerHTML=`<defs><marker id="ah0" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--line)"/></marker><marker id="ah1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--g)"/></marker></defs>`+d;
+};
+
+const setStep=i=>{
+ const t=T[cur];idx=Math.max(0,Math.min(i,t.steps.length-1));
+ document.querySelectorAll("#rgrid .step").forEach((el,j)=>{el.classList.toggle("on",j===idx);el.setAttribute("aria-pressed",j===idx)});
+ const s=t.steps[idx];
+ $("nowfn").textContent=`${idx+1}. ${s[1]}`;
+ $("nowq").textContent=s[3];
+ draw();
+};
+
+const render=k=>{
+ cur=k;const t=T[k],n=t.lanes.length;
+ document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.k===k));
+ const cols=`repeat(${n},minmax(0,1fr))`;
+ $("lanes").style.gridTemplateColumns=cols;$("rgrid").style.gridTemplateColumns=cols;
+ $("lanes").innerHTML=t.lanes.map(()=>"<div></div>").join("");
+ $("rgrid").innerHTML=t.lanes.map(l=>`<div class="lh">${esc(l)}</div>`).join("")+
+  t.steps.map(([l,f,d,q,rfc],i)=>`<button type="button" class="step${rfc?" rfc":""}" style="grid-column:${l+1}" data-i="${i}"><span class="ln">${esc(t.lanes[l])}</span><span class="n">${i+1}</span><span class="fn">${esc(f)}</span><span class="d">${esc(d)}</span></button>`).join("");
+ $("qs").innerHTML=t.qs.map(q=>`<li>${esc(q)}</li>`).join("");
+ $("cmd").textContent=t.cmd;
+ $("tabnote").textContent=t.note;
+ setStep(0);
+};
+
+const stop=()=>{if(timer){clearInterval(timer);timer=null;$("play").textContent="흐름 재생"}};
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){stop();render(b.dataset.k)}});
+$("rgrid").addEventListener("click",e=>{const b=e.target.closest(".step");if(b){stop();setStep(+b.dataset.i)}});
+$("prev").addEventListener("click",()=>{stop();setStep(idx-1)});
+$("next").addEventListener("click",()=>{stop();setStep(idx+1)});
+$("play").addEventListener("click",()=>{
+ if(timer){stop();return}
+ const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const last=T[cur].steps.length-1;
+ if(reduce){setStep(last);return}
+ setStep(0);$("play").textContent="멈춤";
+ timer=setInterval(()=>{if(idx>=last){stop();return}setStep(idx+1)},900);
+});
+document.addEventListener("keydown",e=>{
+ if(!e.target.closest||!e.target.closest("#map"))return;
+ if(e.key==="ArrowRight"){stop();setStep(idx+1)}
+ if(e.key==="ArrowLeft"){stop();setStep(idx-1)}
+});
+document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText($(b.dataset.copy).textContent);b.textContent="복사됨"}catch(_){b.textContent="직접 선택해 복사"}
+ setTimeout(()=>{b.textContent="복사"},1600);
+}));
+
+const ro=new ResizeObserver(draw);ro.observe(route);
+render("binder");
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
+}
+</script>
+</body>
+</html>
