@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>분석 보고서 작성법</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 연구 근거를 정리한 문서 작성 가이드, 차분하고 촘촘하게
+   IDEA 잘 쓴 분석 보고서 한 장을 해부도처럼 펼쳐 놓은 교정지, 번호 마커가 각 부분의 이유를 가리킨다
+   PICTURE 드라이버 등록 분석 보고서 견본(결론, 지도, 시퀀스, 근거 코드, 역 ADR, 재현 명령)과 마커
+   COLOUR 흰 바탕, 잉크 #0b0b10, 시그널 그린 #00a862 밴드, 민트 #eafaf2; 밤 #07130d (짝 페이지와 같은 계열)
+   TYPE Space Grotesk + Noto Sans KR, 코드는 JetBrains Mono
+   LAYOUT 그린 밴드에 결론과 순서 띠, 아래에 견본 보고서(좌)와 해설 패널(우, sticky); 폰에서는 견본 다음 해설 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2ea);--mute:light-dark(#4a5550,#9fb4a8);--g:#00a862;--gd:light-dark(#007a47,#3fd08f);--mist:light-dark(#eafaf2,#0d2218);--line:light-dark(#d5e6dc,#1f3a2c);--card:light-dark(#ffffff,#0b1c14);--code:light-dark(#f3f7f5,#0a1a12);--warn:light-dark(#fff4d6,#2a230c);--warnl:light-dark(#d9a400,#b38a12)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:"Space Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.02em;line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.08}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:var(--gd)}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
+code{font-size:.9em;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.hero{background:var(--g);color:#0b0b10}
+.hero p.lead{font-size:clamp(17px,1.8vw,20px);max-width:64ch;margin-top:16px}
+.order{display:flex;flex-wrap:wrap;gap:0;margin-top:26px;border-top:2px solid #0b0b10}
+.order div{flex:1 1 9em;padding:12px 14px 4px 0;font-size:15px}
+.order b{display:block;font:700 22px/1.1 "Space Grotesk",sans-serif}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;padding:8px 12px;border-radius:999px;text-decoration:none;color:var(--ink);font-size:14px}
+nav.scroll a:hover{background:var(--mist)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.anat{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:1000px){.anat{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.side{position:sticky;top:70px;align-self:start}}
+.doc{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:clamp(16px,3vw,32px);box-shadow:0 1px 0 var(--line)}
+.meta{font-size:13px;color:var(--mute);margin:6px 0 0}
+.part{position:relative;margin:0 -12px;padding:12px 12px 12px 48px;border-radius:10px;border:2px solid transparent;cursor:pointer;transition:border-color .2s,background .2s}
+.part:hover{background:var(--mist)}
+.part.on{border-color:var(--g);background:color-mix(in srgb,var(--g) 8%,var(--card))}
+.part:focus-visible,.btn:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+.mk{position:absolute;left:10px;top:12px;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 14px/28px "Space Grotesk",sans-serif;text-align:center}
+.part.on .mk{background:var(--g);color:#0b0b10}
+.doc h4{font-size:16px;margin-bottom:6px}
+.doc p,.doc li{font-size:15px}
+.tldr{margin:0;padding-left:18px}
+.fig{position:relative;min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:13px;color:var(--mute);margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:8px 8px;text-align:left;vertical-align:top}
+th{font-weight:700;font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap;background:var(--mist);color:var(--gd);border:1px solid var(--line)}
+.tag.guess{background:var(--warn);color:light-dark(#6b5200,#e8c85a);border-color:var(--warnl)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:6px 0 0;font-size:13px;line-height:1.55;overflow-x:auto}
+pre .hl{background:color-mix(in srgb,var(--g) 22%,transparent);display:inline-block;width:100%}
+.adr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px}
+.adr b{color:var(--mute);font-weight:700}
+.panel{border:1px solid var(--line);border-radius:12px;padding:18px 20px;background:var(--card)}
+.panel .num{font:700 40px/1 "Space Grotesk",sans-serif;color:var(--g)}
+.panel h3{margin-top:6px}
+.panel .src{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.ctrl{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.btn{font:500 15px "Noto Sans KR",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.cols2{display:grid;grid-template-columns:minmax(0,1fr);gap:20px 40px}
+@media(min-width:760px){.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:20px}
+.fw{border-top:3px solid var(--ink);padding-top:12px}
+.fw .who{font-size:13px;color:var(--mute);margin-bottom:6px}
+.fw p{font-size:15px}
+.alt{background:var(--mist)}
+.rules{list-style:none;padding:0;margin:0;counter-reset:r}
+.rules li{counter-increment:r;display:grid;grid-template-columns:2.2em minmax(0,1fr);padding:10px 0;border-bottom:1px solid var(--line)}
+.rules li::before{content:counter(r);font:700 20px "Space Grotesk",sans-serif;color:var(--gd)}
+.cbox{position:relative}
+.copy{position:absolute;top:8px;right:8px;min-height:32px;font-size:13px;padding:0 10px}
+.ck label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
+.ck input{width:20px;height:20px;margin-top:3px;accent-color:var(--g);flex:none}
+.score{font:700 15px "Space Grotesk",sans-serif;color:var(--gd)}
+ol.refs{padding-left:22px;font-size:15px}
+ol.refs li{margin-bottom:8px}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:600px){
+ table{font-size:13px}th,td{padding:6px 4px}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+ .stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}
+ .stack td::before{content:attr(data-l);font-weight:700;color:var(--mute);flex:none;max-width:38%}
+ .part{padding-left:42px}
+}
+@media(prefers-reduced-motion:reduce){.part{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+ <div class="wrap">
+  <h1>분석 문서는 내가 이해한 순서가 아니라 동료가 질문하는 순서로 쓴다</h1>
+  <p class="lead">문서 연구와 현업 가이드(SEI Views and Beyond, C4, Diátaxis, ADR, ARCHITECTURE.md)가 공통으로 권하는 순서는 아래와 같다. 그림은 한 장에 한 질문만 담고, 코드는 커밋을 고정한 링크와 짧은 발췌로 보여 주며, 확인된 사실과 추정을 나눠 표시한다.</p>
+  <div class="order">
+   <div><b>결론</b>3줄 요약과 대상 버전</div>
+   <div><b>지도</b>줌 레벨 하나의 그림</div>
+   <div><b>경로</b>시나리오별 시퀀스</div>
+   <div><b>근거</b>고정 링크와 발췌</div>
+   <div><b>이유</b>역 ADR, 출처 표시</div>
+   <div><b>재현</b>직접 확인하는 명령</div>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="섹션">
+ <a href="#sample">견본 보고서</a><a href="#research">연구 근거</a><a href="#frameworks">프레임워크</a><a href="#drawing">그림 원칙</a><a href="#evidence">근거 코드</a><a href="#tools">Confluence·웹</a><a href="#template">템플릿</a><a href="#check">체크리스트</a><a href="#refs">참고문헌</a>
+</nav>
+
+<section class="band" id="sample">
+ <div class="wrap">
+  <h2>견본 보고서 한 장을 해부해 보자</h2>
+  <p>아래는 커널 드라이버 등록 경로를 분석한 견본 보고서다. 번호가 붙은 부분을 누르면 오른쪽에 그 부분이 왜 그 자리에 있는지와 연구 근거가 나온다.</p>
+  <div class="anat">
+   <article class="doc" aria-label="견본 분석 보고서">
+    <div class="part" data-p="0" tabindex="0" role="button"><span class="mk">1</span>
+     <h3 style="font-size:22px">드라이버 등록 분석: 드라이버 로드와 디바이스 추가는 really_probe()에서 합류한다</h3>
+     <p class="meta">대상 버전 Linux v6.12 · 상태: 리뷰됨 · 최종 확인 2026-12-07 · 견본 문서</p>
+     <ul class="tldr">
+      <li>platform_driver_register()는 버스의 디바이스를 순회하며 매칭되는 디바이스마다 probe를 부른다.</li>
+      <li>디바이스가 나중에 추가되면 device_add() 경로로 들어와 같은 really_probe()로 합류한다.</li>
+      <li>함정: probe가 -EPROBE_DEFER를 반환하면 지연 목록에 들어가 나중에 다시 시도된다.</li>
+     </ul>
+    </div>
+    <div class="part" data-p="1" tabindex="0" role="button"><span class="mk">2</span>
+     <h4>독자와 범위</h4>
+     <p>이 문서를 읽으면 답할 수 있는 질문: probe는 누가 부르나 · 매칭 규칙의 순서는 · 지연 probe는 어디서 재시도되나. 다루지 않는 것: 비동기 probe, 런타임 PM.</p>
+    </div>
+    <div class="part" data-p="2" tabindex="0" role="button"><span class="mk">3</span>
+     <h4>등록 시퀀스: 두 진입 경로가 really_probe()에서 만난다</h4>
+     <div class="fig" id="seqfig"><svg id="seq" role="img" aria-label="드라이버 등록 시퀀스 다이어그램"></svg></div>
+     <p class="cap">범례: 실선 화살표 = 직접 호출, 점선 = 다른 진입 경로, 녹색 = 이 그림이 말하려는 경로</p>
+    </div>
+    <div class="part" data-p="3" tabindex="0" role="button"><span class="mk">4</span>
+     <h4>단계별 근거</h4>
+     <div class="scroll"><table class="stack">
+      <thead><tr><th>#</th><th>단계</th><th>함수 · 근거 링크</th><th>근거 강도</th></tr></thead>
+      <tbody>
+       <tr><td data-l="#">1</td><td data-l="단계">버스에 드라이버 추가</td><td data-l="함수"><a href="https://elixir.bootlin.com/linux/v6.12/source/drivers/base/bus.c">bus_add_driver() · bus.c</a></td><td data-l="강도"><span class="tag">코드 확인</span></td></tr>
+       <tr><td data-l="#">2</td><td data-l="단계">디바이스 순회와 매칭</td><td data-l="함수"><a href="https://elixir.bootlin.com/linux/v6.12/source/drivers/base/dd.c">__driver_attach() · dd.c</a></td><td data-l="강도"><span class="tag">trace 확인</span></td></tr>
+       <tr><td data-l="#">3</td><td data-l="단계">probe 호출과 실패 시 정리</td><td data-l="함수"><a href="https://elixir.bootlin.com/linux/v6.12/source/drivers/base/dd.c">really_probe() · dd.c</a></td><td data-l="강도"><span class="tag">코드 확인</span></td></tr>
+      </tbody>
+     </table></div>
+     <pre><code>/* drivers/base/dd.c — 발췌, 일부 생략 */
+static int really_probe(struct device *dev, ... *drv)
+{
+	...
+<span class="hl">	ret = call_driver_probe(dev, drv);  // ← bus->probe 또는 drv->probe</span>
+	if (ret) {
+		...                              // ← 실패 시 devres 정리 후 되돌림
+	}
+	...
+}</code></pre>
+    </div>
+    <div class="part" data-p="4" tabindex="0" role="button"><span class="mk">5</span>
+     <h4>왜 이렇게 되어 있나 (역 ADR)</h4>
+     <div class="adr">
+      <b>결정</b><span>probe 순서 의존성을 직접 풀지 않고, 실패한 probe를 지연 목록에 넣어 재시도한다.</span>
+      <b>맥락</b><span>디바이스 트리에서 공급자(클럭, 레귤레이터)가 소비자보다 늦게 probe될 수 있다.</span>
+      <b>결과</b><span>부팅 순서 문제가 단순해지는 대신, probe가 여러 번 불릴 수 있어 probe는 재진입에 안전해야 한다.</span>
+      <b>출처</b><span>관련 커밋 메시지와 패치 토론 확인 <span class="tag">커밋 확인</span> · 재시도 시점 세부 <span class="tag guess">추정</span></span>
+     </div>
+    </div>
+    <div class="part" data-p="5" tabindex="0" role="button"><span class="mk">6</span>
+     <h4>직접 확인하는 방법</h4>
+     <pre><code>cd /sys/kernel/tracing
+echo function_graph &gt; current_tracer
+echo really_probe &gt; set_graph_function
+echo 1 &gt; tracing_on; modprobe foo; cat trace</code></pre>
+    </div>
+   </article>
+   <aside class="side">
+    <div class="panel" aria-live="polite">
+     <div class="num" id="pn">1</div>
+     <h3 id="ph"></h3>
+     <p id="pb"></p>
+     <p id="pt" style="font-size:15px"></p>
+     <div class="src" id="ps"></div>
+    </div>
+    <div class="ctrl"><button class="btn" id="prev" type="button">이전 부분</button><button class="btn" id="next" type="button">다음 부분</button></div>
+   </aside>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="research">
+ <div class="wrap">
+  <h2>흔한 실패마다 연구가 짚은 이유가 있다</h2>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>흔한 실패</th><th>연구·현장 근거</th><th>처방</th></tr></thead>
+   <tbody>
+    <tr><td data-l="실패">분석한 순서대로 함수를 나열한다</td><td data-l="근거">문서는 독자의 관점에서 써야 한다 (Clements et al., Views and Beyond 규칙 1)</td><td data-l="처방">독자의 첫 질문 3개를 적고 그 순서로 목차를 짠다</td></tr>
+    <tr><td data-l="실패">그림 한 장에 모든 것을 그린다</td><td data-l="근거">그림은 대부분 설명·이해용 비형식 스케치다 (Baltes &amp; Diehl 2014, 394명)</td><td data-l="처방">줌 레벨별로 나눈다 (C4)</td></tr>
+    <tr><td data-l="실패">"왜"가 빠져 있다</td><td data-l="근거">코드 뒤의 설계 근거 이해가 개발자가 꼽은 큰 문제였다 (LaToza et al. 2006)</td><td data-l="처방">결정·맥락·결과를 남기는 역 ADR</td></tr>
+    <tr><td data-l="실패">함수 본문을 길게 복사한다</td><td data-l="근거">추상적인 문서일수록 유용하다고 여겨지고, 코드에 가까울수록 정확해야 쓰인다 (Lethbridge et al. 2003)</td><td data-l="처방">개념은 문서에, 세부는 고정 링크에</td></tr>
+    <tr><td data-l="실패">화이트보드 그림이 회의 후 사라진다</td><td data-l="근거">설계 결정이 담긴 그림이 일시적으로 그려졌다 사라진다 (Cherubini et al. 2007)</td><td data-l="처방">Mermaid·PlantUML 원본을 문서 옆에 저장</td></tr>
+    <tr><td data-l="실패">예제가 독자의 과제와 무관하다</td><td data-l="근거">예제 부족과 과제 불일치가 학습 장애가 된다 (Robillard 2009; Robillard &amp; DeLine 2011)</td><td data-l="처방">시나리오의 한 단계를 증명하는 최소 줄만 발췌</td></tr>
+   </tbody>
+  </table></div>
+  <p class="note" style="margin-top:12px">문서 문제를 다룬 대규모 연구(Aghajani et al. 2019, 2020: 산출물 878개 분석, 실무자 146명 검증)도 문제를 무엇을 담았나(정확성·완전성·최신성)와 어떻게 썼나(가독성·구성)로 나눈다. 아래 체크리스트도 이 두 축을 따른다.</p>
+ </div>
+</section>
+
+<section class="band" id="frameworks">
+ <div class="wrap">
+  <h2>여섯 가지 프레임워크가 각자 다른 실수를 막는다</h2>
+  <div class="cols3" id="fws"></div>
+  <h3 style="margin-top:32px">C4 줌 레벨을 커널 분석에 대응시키면</h3>
+  <div class="scroll"><table>
+   <thead><tr><th>레벨</th><th>Binder</th><th>드라이버 모델</th></tr></thead>
+   <tbody>
+    <tr><td>Context</td><td>앱 ↔ system_server ↔ 커널</td><td>사용자 공간(udev, sysfs) ↔ 커널 ↔ 하드웨어</td></tr>
+    <tr><td>Container</td><td>클라이언트 프로세스, binder 드라이버, 서비스 프로세스, servicemanager</td><td>모듈, 드라이버 코어, platform 버스, 디바이스 트리</td></tr>
+    <tr><td>Component</td><td><code>binder_proc</code>, <code>binder_thread</code>, <code>binder_node</code>, <code>binder_ref</code>, <code>binder_buffer</code></td><td><code>bus_type</code>, <code>device_driver</code>, <code>device</code>, <code>devres</code></td></tr>
+    <tr><td>Code</td><td><code>binder_transaction()</code> 내부</td><td><code>really_probe()</code> 내부</td></tr>
+    <tr><td>Dynamic</td><td>트랜잭션과 응답 시퀀스</td><td>등록, probe, 해제 시퀀스</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band alt" id="drawing">
+ <div class="wrap cols2">
+  <div>
+   <h2>그림은 한 장에 한 질문</h2>
+   <ol class="rules">
+    <li>그림 제목은 결론 문장으로 쓴다. "등록과 디바이스 추가는 really_probe()에서 합류한다."</li>
+    <li>한 그림에 한 줌 레벨만 둔다. 프로세스 박스와 함수 이름을 섞지 않는다.</li>
+    <li>레인은 실행 주체(프로세스, 커널 서브시스템, IRQ 컨텍스트)로 나눈다.</li>
+    <li>화살표 의미를 하나로: 실선은 호출, 점선은 비동기, 굵은 선은 데이터 복사. 범례에 적는다.</li>
+    <li>박스 이름은 코드의 이름 그대로. 검색하면 코드가 나와야 한다.</li>
+    <li>박스는 5~9개. 넘으면 그림을 나눈다.</li>
+    <li>원본을 텍스트로 저장한다(Mermaid, PlantUML, .drawio).</li>
+    <li>강조색은 말하려는 경로 하나에만.</li>
+   </ol>
+  </div>
+  <div>
+   <h3>견본 시퀀스의 Mermaid 원본</h3>
+   <div class="cbox"><button class="btn copy" type="button" data-copy="mmd">복사</button><pre id="mmd">sequenceDiagram
+    autonumber
+    participant M as 내 모듈
+    participant C as 드라이버 코어
+    participant P as platform 버스
+    participant D as foo 드라이버
+    M->>P: platform_driver_register()
+    P->>C: driver_register()
+    C->>C: bus_add_driver() → driver_attach()
+    loop 버스의 각 디바이스
+        C->>P: platform_match()
+        P-->>C: 일치
+        C->>C: really_probe()
+        C->>P: platform_probe()
+        P->>D: foo_probe()
+    end
+    Note over C: 디바이스가 나중에 추가되면<br/>device_add() 경로로 합류</pre></div>
+   <p class="note" style="margin-top:10px">Confluence는 Mermaid를 기본으로 렌더링하지 않는다. Marketplace 앱을 쓰거나, 렌더링한 이미지와 이 원본을 함께 첨부한다.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="evidence">
+ <div class="wrap">
+  <h2>근거 코드는 버전을 못 박고 짧게 보여 준다</h2>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>원칙</th><th>방법</th></tr></thead>
+   <tbody>
+    <tr><td data-l="원칙">링크는 버전 고정</td><td data-l="방법">GitHub 파일 화면에서 <code>y</code> 키로 커밋 SHA 링크로 바꾸고 줄 번호 클릭(Shift+클릭으로 범위). Bootlin Elixir는 <code>/linux/v6.12/source/...#L줄</code>처럼 태그가 URL에 들어간다.</td></tr>
+    <tr><td data-l="원칙">버전 명시</td><td data-l="방법">문서 머리에 커널 태그·커밋, AOSP 브랜치를 적는다.</td></tr>
+    <tr><td data-l="원칙">발췌는 5~15줄</td><td data-l="방법">생략은 <code>...</code>로, 파일 경로와 버전을 발췌 위에 적는다.</td></tr>
+    <tr><td data-l="원칙">핵심 줄만 표시</td><td data-l="방법">한 줄 강조와 <code>// ←</code> 주석 하나. 원본에 없는 주석임을 밝힌다.</td></tr>
+    <tr><td data-l="원칙">근거 강도</td><td data-l="방법"><span class="tag">코드 확인</span> <span class="tag">trace 확인</span> <span class="tag">커밋 확인</span> <span class="tag guess">추정</span></td></tr>
+    <tr><td data-l="원칙">재현 가능</td><td data-l="방법">근거 옆에 그 경로를 다시 뽑는 ftrace·Perfetto 명령을 둔다.</td></tr>
+   </tbody>
+  </table></div>
+  <p class="note" style="margin-top:12px">장기 문서(ARCHITECTURE.md)는 matklad의 권고처럼 파일을 이름으로만 언급해 링크가 낡지 않게 하고, 특정 시점의 분석 보고서는 커밋 고정 링크로 근거를 못 박는다. 두 원칙은 문서의 수명에 따라 나뉠 뿐 충돌하지 않는다.</p>
+ </div>
+</section>
+
+<section class="band alt" id="tools">
+ <div class="wrap cols2">
+  <div>
+   <h2>Confluence에서</h2>
+   <ol class="rules">
+    <li>페이지 트리를 종류별로: 개요 → 시나리오별 분석 → 레퍼런스(표·명령) → ADR.</li>
+    <li>맨 위에 Table of Contents, Page Properties로 대상 버전·상태·최종 확인일.</li>
+    <li>Code Block 매크로: 언어, 줄 번호, 제목(경로·버전), 긴 코드는 접기.</li>
+    <li>Expand 매크로로 긴 trace 출력과 전체 코드를 숨기고 본문엔 결론과 발췌만.</li>
+    <li>Info·Note·Warning 패널로 추정, 버전 주의, 함정을 구분하고 Status 매크로로 라벨.</li>
+    <li>draw.io로 편집 가능한 원본을 남기고, Excerpt Include로 용어집을 재사용.</li>
+   </ol>
+  </div>
+  <div>
+   <h2>웹 페이지·docs-as-code로</h2>
+   <ol class="rules">
+    <li>문서를 코드와 같은 저장소에 두고 PR로 리뷰한다. 커널도 Documentation/을 Sphinx와 kernel-doc으로 관리한다.</li>
+    <li>MkDocs, Sphinx, Docusaurus는 플러그인으로 Mermaid를 렌더링한다.</li>
+    <li>한 장짜리 HTML이면 그림의 단계를 누를 때 옆에 근거 코드가 뜨게 연결한다(이 페이지와 짝 페이지의 방식).</li>
+    <li>VS Code CodeTour 같은 코드 위 투어를 만들어 문서에서 링크한다.</li>
+   </ol>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="template">
+ <div class="wrap cols2">
+  <div>
+   <h2>그대로 복사해 쓰는 템플릿</h2>
+   <p>Diátaxis 기준으로 이 템플릿은 설명(Explanation) 문서다. 따라 하는 절차는 하우투 페이지로, 명령 코드 표나 sysfs 목록은 레퍼런스 페이지로 분리해 링크한다.</p>
+   <p class="note">Google 디자인 문서 관행처럼 범위와 비범위를 첫머리에 두면, 독자가 이 문서에서 무엇을 기대하면 안 되는지 바로 안다.</p>
+  </div>
+  <div class="cbox"><button class="btn copy" type="button" data-copy="tpl">복사</button><pre id="tpl"># 주제 분석: 결론을 담은 한 문장
+대상 버전: Linux v6.12 (commit 해시) · 상태: 초안 · 최종 확인일:
+
+## 1. 요약 (3줄)
+- 무엇을:
+- 핵심 경로: A → B → C
+- 함정:
+
+## 2. 독자와 범위
+- 읽고 나면 답할 수 있는 질문 3개
+- 다루지 않는 것
+
+## 3. 지도 (줌 레벨 1개 그림 + 범례)
+
+## 4. 핵심 시나리오 (시나리오당 시퀀스 1장)
+
+## 5. 단계별 근거
+| # | 단계 | 함수 | 고정 링크 | 근거 강도 |
+
+## 6. 핵심 자료구조와 불변식
+- 수명(refcount), 락 순서, 실행 컨텍스트
+- "~하지 않는다" 형태의 불변식
+
+## 7. 왜 이렇게 되어 있나 (역 ADR)
+- 결정 / 맥락 / 결과 / 출처 / 확인됨·추정
+
+## 8. 직접 확인하는 방법
+
+## 9. 미해결 질문 · 용어집</pre></div>
+ </div>
+</section>
+
+<section class="band alt" id="check">
+ <div class="wrap">
+  <h2>공개 전 체크리스트 <span class="score" id="score"></span></h2>
+  <div class="cols3 ck" id="ck"></div>
+  <div class="ctrl"><button class="btn" id="reset" type="button">체크 초기화</button></div>
+ </div>
+</section>
+
+<section class="band" id="refs">
+ <div class="wrap">
+  <h2>참고문헌</h2>
+  <div class="cols2">
+   <div><h3>논문</h3><ol class="refs" id="r1"></ol></div>
+   <div><h3>책·칼럼·도구 문서</h3><ol class="refs" id="r2" start="10"></ol></div>
+  </div>
+  <p class="note">짝 문서: 코드 읽기 전략(README.md, index.html). 이 페이지의 내용은 writing-architecture-docs.md에도 같은 순서로 정리돼 있다. 작성 2026-12-07.</p>
+ </div>
+</section>
+
+<script>
+{
+const P=[
+["결론과 대상 버전을 맨 위에","제목은 주제가 아니라 결론 문장이다. 독자는 첫 화면에서 읽을지 말지를 정하므로, 3줄 요약과 함정을 먼저 준다. 대상 버전과 상태, 최종 확인일은 코드에 가까운 문서일수록 정확성이 중요하기 때문에 필수다.","제목에 '분석'만 쓰지 말고 '무엇이 어디서 만난다'처럼 결론을 쓴다.","Lethbridge et al. 2003 · Views and Beyond 규칙 1 (독자 관점)"],
+["독자와 범위, 비범위","이 문서로 답할 수 있는 질문 3개와 다루지 않는 것을 적는다. 독자는 자기 질문이 여기 있는지 바로 판단하고, 쓰는 사람은 범위를 넘는 내용을 덜어낼 기준을 얻는다.","질문 3개는 리뷰 때 동료에게 그대로 물어보는 시험 문항이 된다.","Google 디자인 문서의 Goals / Non-goals (Ubl) · Views and Beyond 규칙 7 (목적 적합성 리뷰)"],
+["그림 한 장, 질문 한 개, 범례 하나","시퀀스 다이어그램은 C4의 Dynamic 다이어그램에 해당한다. 레인은 실행 주체, 화살표 의미는 범례로 고정하고, 강조색은 말하려는 경로에만 쓴다. 그림 제목도 결론 문장이다.","원본을 Mermaid 텍스트로 저장하면 회의 후에도 사라지지 않고 리뷰에서 diff가 된다.","Cherubini et al. 2007 · Baltes & Diehl 2014 · C4 model (Brown) · Views and Beyond 규칙 3 (표기법 설명)"],
+["근거는 고정 링크와 최소 발췌로","단계마다 함수, 버전이 고정된 링크, 근거 강도를 적는다. 발췌는 그 단계를 증명하는 줄만, 생략은 ...으로, 원본에 없는 주석은 표시한다.","링크가 브랜치를 가리키면 몇 달 뒤 엉뚱한 줄이 된다. 태그나 커밋 SHA로 고정한다.","Lethbridge et al. 2003 · Robillard & DeLine 2011 (예제와 과제의 일치) · GitHub permalink 문서"],
+["왜 그렇게 되어 있나","코드에서 읽어 낸 설계 결정을 ADR 형식(결정, 맥락, 결과)으로 남긴다. 출처가 커밋 메시지나 메일링 리스트면 확인됨, 추론이면 추정으로 표시해 독자가 신뢰도를 판단하게 한다.","커널에서는 git log -S, git blame → 커밋 메시지, lore.kernel.org 패치 토론이 맥락의 1차 자료다.","LaToza et al. 2006 (설계 근거 복원 비용) · Nygard 2011 ADR · Views and Beyond 규칙 5 (근거 기록)"],
+["독자가 직접 확인하게","문서의 주장을 독자가 자기 커널에서 재현할 수 있는 명령을 붙인다. 버전이 달라 함수 이름이 바뀌었어도 독자가 스스로 경로를 다시 뽑을 수 있다.","긴 출력은 접어 두고 본문엔 명령과 핵심 몇 줄만 둔다.","Diátaxis: 절차가 길어지면 하우투 페이지로 분리 · Cornelissen et al. 2009 (동적 분석)"]];
+
+const F=[
+["Diátaxis","Daniele Procida","문서는 튜토리얼, 하우투, 레퍼런스, 설명 네 종류다. 분석 보고서는 설명이며, 절차와 표는 다른 페이지로 분리한다. 섞으면 독자는 무엇을 하라는 문서인지 모른다."],
+["C4 model","Simon Brown","Context → Container → Component → Code, 보조로 Dynamic. 표기법에 독립적이고 핵심은 공통 어휘다. 한 그림에 한 레벨만."],
+["Views and Beyond 7규칙","Clements et al., SEI","독자 관점, 반복 피하기, 모호함 피하고 표기 설명, 표준 구조, 근거 기록, 최신이되 너무 자주 바꾸지 않기, 목적 적합성 리뷰."],
+["ARCHITECTURE.md","Aleksey Kladov (matklad)","조감도와 코드맵('X를 하는 곳은 어디?'), 경계, 그리고 '무엇이 없는가'로 표현되는 불변식. 자주 바뀌지 않는 것만 짧게."],
+["ADR","Michael Nygard, 2011","제목, 상태, 맥락, 결정, 결과. 남의 코드를 분석할 때는 역 ADR로 쓰고 출처를 확인됨·추정으로 나눈다."],
+["디자인 문서","Malte Ubl, Design Docs at Google","맥락과 범위, 목표와 비목표, 설계, 검토한 대안, 교차 관심사. 비형식이며 큰 프로젝트도 10~20쪽 정도."]];
+
+const C=[
+["내용","대상 버전·커밋이 명시돼 있다"],["내용","모든 단계에 고정 링크와 근거 강도가 있다"],["내용","추정과 확인된 사실이 구분돼 있다"],["내용","설계 근거(왜)가 하나 이상 있다"],["내용","범위와 비범위가 있다"],
+["표현","첫 화면에 결론 3줄과 지도 그림이 있다"],["표현","그림마다 결론 문장 제목과 범례가 있다"],["표현","한 그림에 줌 레벨이 하나다"],["표현","코드 발췌가 15줄 이하다"],["표현","다이어그램 원본이 함께 있다"],
+["목적","처음 보는 동료가 문서만 보고 질문 3개에 답했다"]];
+
+const R1=[
+["LaToza, Venolia, DeLine (2006) Maintaining Mental Models: A Study of Developer Work Habits. ICSE.","https://www.st.cs.uni-saarland.de/edu/empirical-se/2006/PDFs/latoza06.pdf"],
+["Lethbridge, Singer, Forward (2003) How Software Engineers Use Documentation: The State of the Practice. IEEE Software.","https://courses.cs.duke.edu//cps196.1/fall11/classwork/Lethbridge-Singer-Forward-2003.pdf"],
+["Aghajani et al. (2019) Software Documentation Issues Unveiled. ICSE.","https://emadpres.github.io/pdfs/icse2019.pdf"],
+["Aghajani et al. (2020) Software Documentation: The Practitioners' Perspective. ICSE.","https://www.inf.usi.ch/faculty/lanza/PUBS/P/Agha2020a.pdf"],
+["Cherubini, Venolia, DeLine, Ko (2007) Let's Go to the Whiteboard: How and Why Software Developers Use Drawings. CHI.","https://faculty.washington.edu/ajko/papers/Cherubini2007DevelopersDrawCode.pdf"],
+["Baltes, Diehl (2014) Sketches and Diagrams in Practice. FSE.","https://arxiv.org/abs/1706.09172"],
+["Petre (2013) UML in Practice. ICSE.","https://www.ics.uci.edu/~andre/informatics223s2017/petre.pdf"],
+["Robillard (2009) What Makes APIs Hard to Learn? Answers from Developers. IEEE Software.","https://escholarship.mcgill.ca/downloads/h989r7241"],
+["Robillard, DeLine (2011) A Field Study of API Learning Obstacles. Empirical Software Engineering.","https://www.cs.mcgill.ca/~martin/papers/ese2011.pdf"]];
+const R2=[
+["Clements et al. (2010) Documenting Software Architectures: Views and Beyond, 2nd ed. — 7가지 규칙","https://www.informit.com/articles/article.aspx?p=1641654&seqNum=5"],
+["Brown, The C4 model","https://c4model.com/"],
+["Procida, Diátaxis","https://diataxis.fr/"],
+["Kladov (2021) ARCHITECTURE.md","https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html"],
+["Nygard (2011) Documenting Architecture Decisions","https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions"],
+["Ubl, Design Docs at Google","https://www.industrialempathy.com/posts/design-docs-at-google/"],
+["Never Work in Theory: Let's Go to the Whiteboard 해설","https://neverworkintheory.org/2011/06/30/lets-go-to-the-whiteboard.html"],
+["GitHub: Getting permanent links to files","https://docs.github.com/en/repositories/working-with-files/using-files/getting-permanent-links-to-files"],
+["GitHub: Creating a permanent link to a code snippet","https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-a-permanent-link-to-a-code-snippet"],
+["Bootlin Elixir Cross Referencer","https://elixir.bootlin.com/"],
+["Atlassian Labs: Mermaid Diagrams Viewer","https://github.com/atlassian-labs/mermaid-diagrams-viewer"],
+["draw.io: C4 modelling","https://www.drawio.com/blog/c4-modelling.html"],
+["Linux kernel documentation guide","https://docs.kernel.org/doc-guide/"]];
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const short=u=>{const s=u.replace(/^https?:\/\//,"");return s.length>50?s.slice(0,50)+"…":s};
+const refs=(el,a)=>{el.innerHTML=a.map(([t,u])=>`<li>${esc(t)} <a href="${esc(u)}">${esc(short(u))}</a></li>`).join("")};
+refs($("r1"),R1);refs($("r2"),R2);
+$("fws").innerHTML=F.map(([h,w,p])=>`<div class="fw"><h3>${esc(h)}</h3><div class="who">${esc(w)}</div><p>${esc(p)}</p></div>`).join("");
+
+let cur=0;
+const parts=[...document.querySelectorAll(".part")];
+const show=i=>{
+ cur=(i+P.length)%P.length;
+ parts.forEach((el,j)=>{el.classList.toggle("on",j===cur);el.setAttribute("aria-pressed",j===cur)});
+ const p=P[cur];
+ $("pn").textContent=cur+1;$("ph").textContent=p[0];$("pb").textContent=p[1];$("pt").textContent="팁: "+p[2];$("ps").textContent="근거: "+p[3];
+};
+parts.forEach((el,i)=>{el.addEventListener("click",()=>show(i));el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show(i)}})});
+$("prev").addEventListener("click",()=>show(cur-1));
+$("next").addEventListener("click",()=>show(cur+1));
+
+/* 시퀀스 다이어그램 */
+const svg=$("seq");
+const L=["내 모듈","드라이버 코어","platform 버스","foo 드라이버"];
+const M=[[0,2,"platform_driver_register()",1],[2,1,"driver_register()",1],[1,1,"bus_add_driver() → driver_attach()",1],[1,2,"platform_match()",1],[1,1,"really_probe()",1],[1,2,"platform_probe()",1],[2,3,"foo_probe()",1]];
+const draw=()=>{
+ const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+ const narrow=W<520,top=34,bot=14,n=L.length,pad=narrow?40:70;
+ const x=i=>pad+i*(W-2*pad)/(n-1);
+ const rows=M.length+1,step=(H-top-bot)/(rows+.2);
+ let s=`<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--g)"/></marker><marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--mute)"/></marker></defs>`;
+ L.forEach((l,i)=>{const lab=narrow?l.replace("드라이버 코어","코어").replace("platform 버스","platform").replace("foo 드라이버","foo"):l;
+  s+=`<line x1="${x(i)}" y1="${top}" x2="${x(i)}" y2="${H-bot}" stroke="var(--line)" stroke-width="2"/>`+
+  `<text x="${x(i)}" y="18" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">${esc(lab)}</text>`});
+ const fs=narrow?11:13;
+ M.forEach(([a,b,t0],k)=>{const t=narrow?t0.replace(' → driver_attach()',''):t0;
+  const y=top+step*(k+.8);
+  if(a===b){const xx=x(a);
+   s+=`<path d="M${xx} ${y-8} h22 v14 h-20" fill="none" stroke="var(--g)" stroke-width="2.5" marker-end="url(#a)"/>`+
+   `<text x="${xx+28}" y="${y+3}" font-size="${fs}" fill="var(--ink)" class="mono" style="paint-order:stroke;stroke:var(--card);stroke-width:4px">${esc(t)}</text>`;
+  }else{const x1=x(a),x2=x(b),dir=x2>x1?1:-1;
+   s+=`<line x1="${x1}" y1="${y}" x2="${x2-dir*3}" y2="${y}" stroke="var(--g)" stroke-width="2.5" marker-end="url(#a)"/>`+
+   `<text x="${(x1+x2)/2}" y="${y-6}" text-anchor="middle" font-size="${fs}" fill="var(--ink)" class="mono" style="paint-order:stroke;stroke:var(--card);stroke-width:4px">${esc(t)}</text>`;}
+ });
+ const y=top+step*(M.length+.8);
+ s+=`<line x1="${x(2)}" y1="${y}" x2="${x(1)+3}" y2="${y}" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#b)"/>`+
+ `<text x="${(x(1)+x(2))/2}" y="${y-6}" text-anchor="middle" font-size="${fs}" fill="var(--mute)" style="paint-order:stroke;stroke:var(--card);stroke-width:4px">${narrow?"device_add() 경로":"디바이스가 나중에 추가: device_add() 경로"}</text>`;
+ svg.innerHTML=s;
+};
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+/* 체크리스트 */
+let saved={};try{saved=JSON.parse(localStorage.getItem("adoc-ck")||"{}")}catch(_){}
+$("ck").innerHTML=["내용","표현","목적"].map(g=>`<div><h3>${g==="내용"?"내용: 무엇을 담았나":g==="표현"?"표현: 어떻게 읽히나":"목적: 독자에게 통하나"}</h3>${C.map((c,i)=>c[0]===g?`<label><input type="checkbox" id="ck${i}" data-i="${i}"${saved[i]?" checked":""}><span>${esc(c[1])}</span></label>`:"").join("")}</div>`).join("");
+const sc=()=>{const n=document.querySelectorAll("#ck input:checked").length;$("score").textContent=`${n} / ${C.length}`};
+$("ck").addEventListener("change",e=>{const i=e.target.dataset.i;saved[i]=e.target.checked;try{localStorage.setItem("adoc-ck",JSON.stringify(saved))}catch(_){}sc()});
+$("reset").addEventListener("click",()=>{saved={};try{localStorage.removeItem("adoc-ck")}catch(_){}document.querySelectorAll("#ck input").forEach(i=>i.checked=false);sc()});
+sc();
+
+document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText($(b.dataset.copy).textContent);b.textContent="복사됨"}catch(_){b.textContent="직접 선택해 복사"}
+ setTimeout(()=>{b.textContent="복사"},1600);
+}));
+
+show(0);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
+}
+</script>
+</body>
+</html>
